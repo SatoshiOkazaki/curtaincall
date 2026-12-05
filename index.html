@@ -421,7 +421,6 @@
   .price-sub { font-size: 13px; color: var(--ink-2); }
   /* 価格表の下の購入ボタン。法的表記のリンク（.price-legal）の手前に置き、条件を読んでから押せる並びにする */
   .buy-box { padding: 28px 0 32px; border-top: 1px solid var(--line); }
-  .buy-note { margin-top: 12px; font-size: 13px; letter-spacing: .04em; line-height: 1.7; color: var(--ink-2); }
   /* スマホでは価格表の下のボタンを横幅いっぱいに（300px 固定だと右に中途半端な余白が残る） */
   @media (max-width: 600px) { .buy-box .buy-btn { display: flex; } }
   .price-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
@@ -538,7 +537,7 @@
     <div class="cta-row hero-cta">
       <a class="btn btn-primary buy-btn" data-buy href="https://buy.zmotions.net/buy" rel="nofollow">購入する</a>
     </div>
-    <p class="hero-price"><span class="nobr" data-hp="main">早期価格 <b>3,980円</b>（税込）・<span data-hp="term">11月30日まで</span> ／</span> <span class="nobr" data-hp="after">以降 5,980円</span><a href="#price">価格と条件</a></p>
+    <p class="hero-price"><span class="nobr"><b>5,980円</b>（税込）</span><a href="#price">価格と条件</a></p>
     <p class="hero-manual-row"><a class="btn btn-outline hero-manual" href="manual.html">取扱説明書を見る<span aria-hidden="true">→</span></a></p>
     <p class="hero-note">SONY α・Panasonic LUMIX・Canon EOS ／ macOS・Windows ／ DaVinci Resolve Studio・Premiere Pro・EDIUS 11</p>
   </div>
@@ -647,15 +646,8 @@
     </div>
     <div class="price-body">
       <dl class="price">
-        <div class="price-row"><dt>EARLY</dt><dd>
-          <p class="price-num"><b>3,980円</b><span class="tax">（税込）</span></p>
-          <p class="price-sub">早期価格・11月30日まで</p>
-          <!-- 「◯月◯日〜◯月◯日」は末尾の script が /price の発売日・終了日から自動表示（景品表示法：切替日の明記）。日付が取れないときは出さない -->
-          <p class="price-sub" data-early-range hidden></p>
-        </dd></div>
-        <div class="price-row"><dt>REGULAR</dt><dd>
+        <div class="price-row"><dt>PRICE</dt><dd>
           <p class="price-num"><b>5,980円</b><span class="tax">（税込）</span></p>
-          <p class="price-sub">早期価格の終了後</p>
         </dd></div>
         <div class="price-row"><dt>LICENSE</dt><dd>
           <ul class="price-list">
@@ -665,12 +657,11 @@
             <li>同じメジャーバージョンの間は、アップデートを無償で提供します</li>
           </ul>
         </dd></div>
-        <div class="price-row"><dt>REFERRAL</dt><dd>紹介コードの入力で、正価から10％割引（早期価格との併用はできません）</dd></div>
+        <div class="price-row"><dt>REFERRAL</dt><dd>紹介コードの入力で、10％割引</dd></div>
         <div class="price-row"><dt>REFUND</dt><dd>ダウンロード提供のデジタル商品のため、お客様のご都合による返品・返金はお受けできません。動作環境を満たしているのに起動しない等の不具合が、購入後14日以内に解決できなかった場合は返金します。</dd></div>
       </dl>
       <div class="buy-box">
         <a class="btn btn-primary buy-btn" data-buy href="https://buy.zmotions.net/buy" rel="nofollow">購入する</a>
-        <p class="buy-note" data-buy-note hidden></p>
       </div>
       <p class="price-legal">お支払い・お引き渡し・返品の条件は<a href="tokushoho.html">特定商取引法に基づく表記</a>と<a href="terms.html">利用規約</a>をご確認ください。</p>
     </div>
@@ -796,11 +787,10 @@
 </script>
 <script>
 /*
-  購入ボタンと価格まわりの文言を、購入サーバーの /price（JSON）で出し分ける。
-    phase: prelaunch | early | regular | unavailable
-  ・価格そのものはサーバー（/buy）が決める。ここで出す 3,980円 / 5,980円 は表示用の固定値で、決済額には影響しない。
+  購入ボタンの文言と状態を、購入サーバーの /price（JSON）で出し分ける。
+    phase: prelaunch | regular | unavailable（それ以外の phase は「購入する」のまま）
+  ・価格そのものはサーバー（/buy）が決める。ここで出す 5,980円 は表示用の固定値で、決済額には影響しない。
   ・/price が取れない・遅い（4秒）・想定外の JSON のときは「購入する」のまま（HTML の初期状態と同じ）。
-  ・日付は JST。最終日 ＝ earlyEndsAt（この時刻から正価）の1日前。
 */
 (function () {
   "use strict";
@@ -808,20 +798,10 @@
   var BUY_URL = "https://buy.zmotions.net/buy";
   var PRICE_URL = "https://buy.zmotions.net/price";
   var TIMEOUT_MS = 4000;
-  var EARLY_DAYS = 30;
-  var YEN_EARLY = "3,980";
   var YEN_REGULAR = "5,980";
-  var DAY_MS = 24 * 60 * 60 * 1000;
   var JST_MS = 9 * 60 * 60 * 1000;
-  var PHASES = ["prelaunch", "early", "regular", "unavailable"];
 
-  var $ = function (sel) { return document.querySelectorAll(sel); };
-  var buyBtns = $("[data-buy]");
-  var buyNotes = $("[data-buy-note]");
-  var earlyRanges = $("[data-early-range]");
-  var hpMain = document.querySelector('[data-hp="main"]');
-  var hpTerm = document.querySelector('[data-hp="term"]');
-  var hpAfter = document.querySelector('[data-hp="after"]');
+  var buyBtns = document.querySelectorAll("[data-buy]");
 
   /* "YYYY-MM-DD"（JST の日付）→ その日 00:00 JST の epoch ms。実在しない日付・形式違いは NaN */
   function dateStrToMs(s) {
@@ -868,54 +848,19 @@
       }
     }
   }
-  function setNote(text) {
-    for (var i = 0; i < buyNotes.length; i++) {
-      buyNotes[i].textContent = text || "";
-      buyNotes[i].hidden = !text;
-    }
-  }
-  function setRange(text) {
-    for (var i = 0; i < earlyRanges.length; i++) {
-      earlyRanges[i].textContent = text || "";
-      earlyRanges[i].hidden = !text;
-    }
-  }
 
   function render(data) {
-    var ok = data && typeof data === "object" && PHASES.indexOf(data.phase) >= 0;
-    if (!ok) {
+    var phase = data && typeof data === "object" ? data.phase : null;
+    if (phase === "regular") {
+      document.documentElement.setAttribute("data-buy-phase", phase);
+      setBuy(YEN_REGULAR + "円で購入", true);
+    } else if (phase === "prelaunch" || phase === "unavailable") {
+      document.documentElement.setAttribute("data-buy-phase", phase);
+      var startMs = dateStrToMs(data.launchDate);
+      setBuy(phase === "prelaunch" && isFinite(startMs) ? jstMD(startMs) + "発売" : "近日発売", false);
+    } else {
       /* 取得失敗・想定外: 「購入する」のまま。価格は /buy がサーバー側で正しく決める */
       setBuy("購入する", true);
-      return;
-    }
-    var phase = data.phase;
-    document.documentElement.setAttribute("data-buy-phase", phase);
-
-    /* 日付（取れたものだけ使う） */
-    var startMs = dateStrToMs(data.launchDate);
-    var endMs = typeof data.earlyEndsAt === "string" ? Date.parse(data.earlyEndsAt) : NaN;
-    if (isFinite(startMs) && isFinite(endMs) && endMs <= startMs) { startMs = NaN; endMs = NaN; }
-    var startLabel = isFinite(startMs) ? jstMD(startMs) : "";
-    var lastLabel = isFinite(endMs) ? jstMD(endMs - DAY_MS) : "";
-    var range = startLabel && lastLabel ? startLabel + "〜" + lastLabel : "";
-
-    if (phase === "prelaunch" || phase === "unavailable") {
-      setBuy(phase === "prelaunch" && startLabel ? startLabel + "発売" : "近日発売", false);
-      setNote("");
-      setRange(phase === "prelaunch" ? range : "");
-    } else if (phase === "early") {
-      setBuy("早期価格 " + YEN_EARLY + "円で購入", true);
-      setNote(lastLabel ? lastLabel + "まで。以降 " + YEN_REGULAR + "円" : "");
-      setRange(range);
-      /* ヒーローの価格行: 「発売から30日間」を具体的な最終日に */
-      if (hpTerm && lastLabel) hpTerm.textContent = lastLabel + "まで";
-    } else {
-      setBuy(YEN_REGULAR + "円で購入", true);
-      setNote("");
-      /* 早期価格は終了済み。ヒーローの価格行は正価だけにして、早期価格が続いているように見せない */
-      if (hpMain) hpMain.innerHTML = "<b>" + YEN_REGULAR + "円</b>（税込）";
-      if (hpAfter) hpAfter.hidden = true;
-      setRange(range ? range + "（終了しました）" : "");
     }
   }
 
